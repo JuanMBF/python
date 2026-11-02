@@ -48,6 +48,19 @@ def test_create_ticket_validates_input(client: TestClient, requester: User, payl
     assert client.post(TICKETS, json=payload, headers=auth(requester)).status_code == 422
 
 
+def test_create_ticket_with_a_lone_surrogate_is_invalid(client: TestClient, requester: User) -> None:
+    # The 422 echoes the input, and encoding "\ud800" as UTF-8 used to turn it into a 500.
+    response = client.post(
+        TICKETS,
+        content=b'{"title": "Impresora \\ud800 rota", "description": "Descripcion suficientemente larga"}',
+        headers={**auth(requester), "Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"] == "application/json"
+    assert response.json()["detail"][0]["loc"] == ["body", "title"]
+
+
 # --- Visibility ---------------------------------------------------------------------------------
 
 

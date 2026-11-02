@@ -1,6 +1,10 @@
 """FastAPI application entry point: ``uvicorn app.main:app --reload``."""
 
-from fastapi import FastAPI, Request
+import json
+
+from fastapi import FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import text
 
@@ -35,6 +39,13 @@ def create_app() -> FastAPI:
     @app.exception_handler(DomainError)
     async def handle_domain_error(_: Request, exc: DomainError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_: Request, exc: RequestValidationError) -> Response:
+        # The errors echo the input, and JSONResponse cannot encode a lone surrogate ("\ud800" in the
+        # JSON sent by the client) as UTF-8: json.dumps escapes it, so it stays a 422 instead of a 500.
+        body = json.dumps({"detail": jsonable_encoder(exc.errors())})
+        return Response(content=body, status_code=422, media_type="application/json")
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
