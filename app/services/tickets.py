@@ -270,7 +270,8 @@ def add_comment(db: Session, ticket_id: int, data: CommentCreate, author: User) 
     ticket.comments.append(comment)
 
     # "On hold" means waiting for the requester: their reply puts the ticket back in progress.
-    if ticket.status == TicketStatus.ON_HOLD and author.id == ticket.requester_id:
+    # An internal note is not a reply, even if the requester is a technician.
+    if ticket.status == TicketStatus.ON_HOLD and author.id == ticket.requester_id and not data.is_internal:
         _record_event(
             ticket,
             author,

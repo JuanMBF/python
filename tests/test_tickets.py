@@ -269,6 +269,23 @@ def test_requester_reply_resumes_a_ticket_on_hold(
     assert ticket["events"][-1]["actor"]["id"] == requester.id
 
 
+def test_internal_note_of_a_staff_requester_does_not_resume_a_ticket_on_hold(
+    client: TestClient, create_ticket, agent
+) -> None:
+    # A technician can open a ticket too: their private note is not the reply the ticket is waiting for.
+    ticket_id = create_ticket(agent)["id"]
+    update(client, agent, ticket_id, status="on_hold")
+
+    response = client.post(
+        f"{TICKETS}/{ticket_id}/comments",
+        json={"body": "Sigo esperando al proveedor", "is_internal": True},
+        headers=auth(agent),
+    )
+
+    assert response.status_code == 201
+    assert client.get(f"{TICKETS}/{ticket_id}", headers=auth(agent)).json()["status"] == "on_hold"
+
+
 def test_closed_tickets_do_not_accept_comments(client: TestClient, create_ticket, requester, agent) -> None:
     ticket_id = create_ticket(requester)["id"]
     update(client, agent, ticket_id, status="closed")
