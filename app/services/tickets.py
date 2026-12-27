@@ -200,6 +200,7 @@ def update_ticket(db: Session, ticket_id: int, data: TicketUpdate, actor: User) 
     events_before = len(ticket.events)
 
     new_status = changes.get("status")
+    reopened = ticket.status in FINISHED_STATUSES and new_status in ACTIVE_STATUSES
     if new_status is not None and new_status != ticket.status:
         if not can_transition(ticket.status, new_status):
             raise ConflictError(f"Transición no permitida: '{ticket.status.value}' → '{new_status.value}'")
@@ -225,8 +226,12 @@ def update_ticket(db: Session, ticket_id: int, data: TicketUpdate, actor: User) 
         )
         ticket.category = new_category
 
-    if "assignee_id" in changes and changes["assignee_id"] != ticket.assignee_id:
-        new_assignee = _resolve_assignee(db, changes["assignee_id"])
+    new_assignee_id = changes.get("assignee_id", ticket.assignee_id)
+    if reopened and new_assignee_id == ticket.assignee_id and not _can_work_on_tickets(ticket.assignee):
+        # The technician was deactivated or demoted while the ticket was resolved: back to the queue.
+        new_assignee_id = None
+    if new_assignee_id != ticket.assignee_id:
+        new_assignee = _resolve_assignee(db, new_assignee_id)
         _record_event(
             ticket,
             actor,
@@ -244,6 +249,10 @@ def update_ticket(db: Session, ticket_id: int, data: TicketUpdate, actor: User) 
     ticket.updated_at = now
     db.commit()
     return get_ticket(db, ticket.id, actor)
+
+
+def _can_work_on_tickets(user: User | None) -> bool:
+    return user is not None and user.is_active and user.is_staff
 
 
 def _resolve_assignee(db: Session, assignee_id: int | None) -> User | None:

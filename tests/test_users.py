@@ -114,6 +114,43 @@ def test_agent_whose_tickets_are_finished_can_be_deactivated(
     assert response.status_code == 200
 
 
+@pytest.mark.parametrize("change", [{"role": "requester"}, {"is_active": False}])
+def test_reopening_a_ticket_of_a_former_agent_leaves_it_unassigned(
+    client: TestClient, admin: User, agent: User, requester: User, create_ticket, change: dict
+) -> None:
+    # It used to become active again while still assigned to someone who can no longer work on it.
+    url = f"/api/v1/tickets/{create_ticket(requester)['id']}"
+    client.patch(url, json={"assignee_id": agent.id, "status": "resolved"}, headers=auth(admin))
+    assert client.patch(f"{USERS}/{agent.id}", json=change, headers=auth(admin)).status_code == 200
+
+    reopened = client.patch(url, json={"status": "in_progress"}, headers=auth(admin)).json()
+
+    assert reopened["status"] == "in_progress"
+    assert reopened["assignee"] is None
+    last_event = reopened["events"][-1]
+    assert (last_event["event_type"], last_event["from_value"], last_event["to_value"]) == (
+        "assigned",
+        "Tito Técnico",
+        "Sin asignar",
+    )
+
+
+def test_reopening_a_ticket_keeps_an_active_agent_or_assigns_the_new_one(
+    client: TestClient, admin: User, agent: User, requester: User, create_ticket
+) -> None:
+    url = f"/api/v1/tickets/{create_ticket(requester)['id']}"
+    client.patch(url, json={"assignee_id": agent.id, "status": "resolved"}, headers=auth(admin))
+
+    kept = client.patch(url, json={"status": "in_progress"}, headers=auth(admin)).json()
+    assert kept["assignee"]["id"] == agent.id
+
+    client.patch(url, json={"status": "resolved"}, headers=auth(admin))
+    client.patch(f"{USERS}/{agent.id}", json={"is_active": False}, headers=auth(admin))
+    changes = {"status": "in_progress", "assignee_id": admin.id}
+    reassigned = client.patch(url, json=changes, headers=auth(admin)).json()
+    assert reassigned["assignee"]["id"] == admin.id
+
+
 def test_update_unknown_user_returns_404(client: TestClient, admin: User) -> None:
     assert client.patch(f"{USERS}/999", json={"full_name": "Nadie"}, headers=auth(admin)).status_code == 404
 

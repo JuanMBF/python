@@ -255,7 +255,8 @@ Otras reglas:
 - "En espera" significa que se espera una respuesta del solicitante: **cuando responde, el ticket vuelve
   automáticamente a "En progreso"**.
 - Los tickets cerrados no se pueden modificar ni comentar.
-- Solo se pueden asignar tickets a técnicos o administradores activos.
+- Solo se pueden asignar tickets a técnicos o administradores activos. Si se reabre un ticket cuyo técnico
+  ya no lo es (o fue desactivado), el ticket queda sin asignar.
 - Un administrador no puede desactivarse ni quitarse el rol a sí mismo, para evitar dejar el sistema sin administradores.
 
 ## Tests y calidad de código
