@@ -34,6 +34,26 @@ def test_duplicate_email_is_rejected(client: TestClient, admin: User, agent: Use
     assert client.post(USERS, json=payload, headers=auth(admin)).status_code == 409
 
 
+def test_email_taken_while_the_password_is_hashed_is_rejected(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, admin: User, make_user
+) -> None:
+    # Two identical requests at once (a double click): both passed the check and the second INSERT
+    # broke the unique index, answering 500.
+    def hash_while_the_other_request_wins(password: str) -> str:
+        make_user(email="new@example.com")
+        return "hash"
+
+    monkeypatch.setattr("app.services.users.hash_password", hash_while_the_other_request_wins)
+    payload = {"email": "new@example.com", "full_name": "Duplicado", "password": "Segura123!"}
+
+    response = client.post(USERS, json=payload, headers=auth(admin))
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Ya existe un usuario con ese email"
+    users = client.get(USERS, headers=auth(admin)).json()
+    assert [user["email"] for user in users].count("new@example.com") == 1
+
+
 def test_weak_password_is_rejected(client: TestClient, admin: User) -> None:
     payload = {"email": "x@example.com", "full_name": "Usuario", "password": "123"}
 

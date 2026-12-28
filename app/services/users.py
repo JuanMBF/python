@@ -1,4 +1,5 @@
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
@@ -9,6 +10,7 @@ from app.models import Ticket, User
 from app.schemas.user import UserCreate, UserUpdate
 
 STAFF_ROLES = (UserRole.AGENT, UserRole.ADMIN)
+_EMAIL_TAKEN = "Ya existe un usuario con ese email"
 
 
 def get_user(db: Session, user_id: int) -> User:
@@ -41,7 +43,7 @@ def list_users(db: Session, roles: list[UserRole] | None = None, is_active: bool
 
 def create_user(db: Session, data: UserCreate) -> User:
     if get_user_by_email(db, data.email) is not None:
-        raise ConflictError("Ya existe un usuario con ese email")
+        raise ConflictError(_EMAIL_TAKEN)
     user = User(
         email=data.email,
         full_name=data.full_name,
@@ -49,7 +51,12 @@ def create_user(db: Session, data: UserCreate) -> User:
         role=data.role,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Hashing takes a while: another request can create the same email after the check above.
+        db.rollback()
+        raise ConflictError(_EMAIL_TAKEN) from None
     db.refresh(user)
     return user
 
