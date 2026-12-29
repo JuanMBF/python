@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import MAX_TOKEN_MINUTES, Settings
-from app.core.security import create_access_token
+from app.core.config import JWT_ALGORITHMS, MAX_TOKEN_MINUTES, Settings
+from app.core.security import create_access_token, decode_access_token
 
 
 def test_default_timezone_is_valid() -> None:
@@ -35,6 +35,30 @@ def test_huge_token_lifetime_fails_at_startup(minutes: int) -> None:
     # The expiry date overflowed (OverflowError) and every login answered 500.
     with pytest.raises(ValidationError, match="ACCESS_TOKEN_EXPIRE_MINUTES puede ser como mucho"):
         Settings(_env_file=None, access_token_expire_minutes=minutes)
+
+
+@pytest.mark.parametrize("secret_key", ["", "   "])
+def test_blank_secret_key_fails_at_startup(secret_key: str) -> None:
+    # An empty key made every login answer 500, and one of only spaces signed tokens anyone could forge.
+    with pytest.raises(ValidationError, match="SECRET_KEY está vacía"):
+        Settings(_env_file=None, secret_key=secret_key)
+
+
+@pytest.mark.parametrize("algorithm", ["", "HS999", "hs256", "none", "RS256"])
+def test_unsupported_jwt_algorithm_fails_at_startup(algorithm: str) -> None:
+    # They used to be accepted and every login answered 500 when signing the token.
+    with pytest.raises(ValidationError, match="JWT_ALGORITHM tiene que ser HS256, HS384, HS512"):
+        Settings(_env_file=None, jwt_algorithm=algorithm)
+
+
+@pytest.mark.parametrize("algorithm", JWT_ALGORITHMS)
+def test_supported_jwt_algorithms_sign_and_verify_tokens(
+    monkeypatch: pytest.MonkeyPatch, algorithm: str
+) -> None:
+    configured = Settings(_env_file=None, jwt_algorithm=algorithm, secret_key="k" * 64)
+    monkeypatch.setattr("app.core.security.settings", configured)
+
+    assert decode_access_token(create_access_token(7))["sub"] == "7"
 
 
 def test_security_settings_limits_are_accepted() -> None:

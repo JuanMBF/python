@@ -7,6 +7,8 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MAX_TOKEN_MINUTES = 365 * 24 * 60
+# Tokens are signed with SECRET_KEY, a shared secret: the asymmetric algorithms need a key pair instead.
+JWT_ALGORITHMS = ("HS256", "HS384", "HS512")
 
 
 class Settings(BaseSettings):
@@ -34,6 +36,24 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"Zona horaria desconocida: {value!r}. Usá un nombre IANA como America/Argentina/Buenos_Aires"
             ) from None
+        return value
+
+    @field_validator("secret_key")
+    @classmethod
+    def _secret_key_is_set(cls, value: str) -> str:
+        # "SECRET_KEY=" in .env replaces the default with an empty key: every login answered 500.
+        # A key of only spaces did sign tokens, but anyone can guess it and forge them.
+        if not value.strip():
+            raise ValueError("SECRET_KEY está vacía: definí un valor largo y aleatorio")
+        return value
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def _supported_jwt_algorithm(cls, value: str) -> str:
+        # PyJWT rejects anything else, but only when signing: every login answered 500.
+        if value not in JWT_ALGORITHMS:
+            options = ", ".join(JWT_ALGORITHMS)
+            raise ValueError(f"JWT_ALGORITHM tiene que ser {options} (se recibió {value!r})")
         return value
 
     @field_validator("bcrypt_rounds")
