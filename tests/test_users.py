@@ -1,7 +1,10 @@
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token
 from app.models import User
+from dashboard.api_client import ApiError, HelpDeskClient
 from tests.conftest import auth
 
 USERS = "/api/v1/users"
@@ -58,6 +61,36 @@ def test_weak_password_is_rejected(client: TestClient, admin: User) -> None:
     payload = {"email": "x@example.com", "full_name": "Usuario", "password": "123"}
 
     assert client.post(USERS, json=payload, headers=auth(admin)).status_code == 422
+
+
+def test_panel_shows_validation_errors_in_spanish(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, admin: User
+) -> None:
+    # The panel showed the raw text of the API: "full_name: String should have at least 2 characters;
+    # email: value is not a valid email address: ...; password: Value error, La contraseña es...".
+    panel = HelpDeskClient(base_url="/api/v1", token=create_access_token(admin.id))
+
+    def request(method: str, url: str, timeout: float, **kwargs) -> requests.Response:
+        answer = client.request(method, url, **kwargs)
+        response = requests.Response()
+        response.status_code = answer.status_code
+        response._content = answer.content
+        return response
+
+    monkeypatch.setattr(panel._session, "request", request)
+
+    with pytest.raises(ApiError) as empty:
+        panel.create_user(full_name="", email="", role="agent", password="")
+    with pytest.raises(ApiError) as too_long:
+        panel.create_user(full_name="x" * 121, email="ana@example.com", role="agent", password="ñ" * 40)
+
+    assert empty.value.message == (
+        "Email: no es una dirección válida; Nombre completo: tiene que tener al menos 2 caracteres; "
+        "Contraseña: tiene que tener al menos 8 caracteres"
+    )
+    assert too_long.value.message == (
+        "Nombre completo: puede tener hasta 120 caracteres; Contraseña: La contraseña es demasiado larga"
+    )
 
 
 def test_only_admins_can_manage_users(client: TestClient, agent: User, requester: User) -> None:

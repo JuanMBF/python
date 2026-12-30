@@ -8,6 +8,8 @@ import requests
 DEFAULT_API_URL = "http://localhost:8000/api/v1"
 # Same limit as the API's `q` parameter on GET /tickets.
 MAX_SEARCH_LENGTH = 100
+# How the forms call the API fields that can be rejected.
+FIELD_LABELS = {"full_name": "Nombre completo", "email": "Email", "password": "Contraseña"}
 
 
 class ApiError(Exception):
@@ -116,4 +118,17 @@ def _error_message(response: requests.Response) -> str:
 
 def _format_validation_error(error: dict) -> str:
     field = error.get("loc", ["", ""])[-1]
-    return f"{field}: {error.get('msg', 'valor inválido')}"
+    return f"{FIELD_LABELS.get(field, field)}: {_validation_message(field, error)}"
+
+
+def _validation_message(field: str | int, error: dict) -> str:
+    """The reason in Spanish: Pydantic writes its own messages in English."""
+    kind, context = error.get("type"), error.get("ctx") or {}
+    if kind == "string_too_short" and "min_length" in context:
+        return f"tiene que tener al menos {context['min_length']} caracteres"
+    if kind == "string_too_long" and "max_length" in context:
+        return f"puede tener hasta {context['max_length']} caracteres"
+    if kind == "value_error" and field == "email":
+        return "no es una dirección válida"
+    # The API's own validators already answer in Spanish, but Pydantic adds a prefix.
+    return error.get("msg", "valor inválido").removeprefix("Value error, ")
