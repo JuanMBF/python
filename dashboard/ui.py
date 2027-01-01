@@ -141,6 +141,19 @@ def is_staff() -> bool:
     return current_user()["role"] in ("agent", "admin")
 
 
+def form_key(name: str) -> str:
+    """Key of a form that is only emptied by ``reset_form``.
+
+    ``clear_on_submit=True`` also empties it when the data is rejected, and the user has to type it all again.
+    """
+    return f"{name}_{st.session_state.get(f'{name}_version', 0)}"
+
+
+def reset_form(name: str) -> None:
+    """Empty a form on the next run: with a new key, Streamlit draws its widgets from scratch."""
+    st.session_state[f"{name}_version"] = st.session_state.get(f"{name}_version", 0) + 1
+
+
 def handle_api_error(error: ApiError) -> None:
     """Show an API error; if the session expired, log the user out."""
     if error.status_code == 401:

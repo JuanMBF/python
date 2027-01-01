@@ -196,7 +196,8 @@ def _conversation(ticket: dict, staff: bool) -> None:
 
     if ticket["status"] == "closed":
         return
-    with st.form(f"comment_{ticket['id']}", clear_on_submit=True):
+    form = f"comment_{ticket['id']}"
+    with st.form(ui.form_key(form)):
         body = st.text_area("Nuevo mensaje", placeholder="Escribí una respuesta…", height=100)
         internal = staff and st.checkbox("Nota interna (solo visible para técnicos)")
         sent = st.form_submit_button("Enviar", icon=":material/send:")
@@ -209,6 +210,7 @@ def _conversation(ticket: dict, staff: bool) -> None:
         except ApiError as error:
             ui.handle_api_error(error)
             return
+        ui.reset_form(form)
         st.rerun()
 
 

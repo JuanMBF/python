@@ -14,7 +14,7 @@ def render() -> None:
     st.caption("Contanos qué pasa y el equipo de soporte lo va a resolver lo antes posible.")
 
     form_column, tips_column = st.columns([2, 1], gap="large")
-    with form_column, st.form("new_ticket", clear_on_submit=True):
+    with form_column, st.form(ui.form_key("new_ticket")):
         title = st.text_input(
             "Asunto", max_chars=200, placeholder="Ej.: La impresora del segundo piso no imprime"
         )
@@ -45,6 +45,13 @@ def render() -> None:
             "- Usá prioridad **crítica** solo si el problema frena a todo un área."
         )
 
+    created = st.session_state.pop("created_ticket", None)
+    if created:
+        st.success(
+            f"Ticket **#{created['id']}** creado. Tiempo objetivo de resolución: "
+            f"{ui.format_datetime(created['due_at'])}.",
+            icon=":material/check_circle:",
+        )
     if not submitted:
         return
     errors = []
@@ -66,8 +73,6 @@ def render() -> None:
     except ApiError as error:
         ui.handle_api_error(error)
         return
-    st.success(
-        f"Ticket **#{ticket['id']}** creado. Tiempo objetivo de resolución: "
-        f"{ui.format_datetime(ticket['due_at'])}.",
-        icon=":material/check_circle:",
-    )
+    st.session_state["created_ticket"] = ticket  # confirmed on the next run, with the form already empty
+    ui.reset_form("new_ticket")
+    st.rerun()

@@ -33,7 +33,7 @@ def _users_table(users: list[dict]) -> None:
 
 
 def _create_user_form() -> None:
-    with st.form("create_user", clear_on_submit=True, border=False):
+    with st.form(ui.form_key("create_user"), border=False):
         full_name = st.text_input("Nombre completo")
         email = st.text_input("Email", placeholder="nombre@empresa.com")
         role = st.selectbox("Rol", list(ui.ROLE), format_func=ui.ROLE.get)
@@ -47,6 +47,7 @@ def _create_user_form() -> None:
         ui.handle_api_error(error)
         return
     st.toast(f"Usuario {user['full_name']} creado.", icon=":material/check_circle:")
+    ui.reset_form("create_user")
     st.rerun()
 
 
