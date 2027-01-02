@@ -1,4 +1,7 @@
-"""The panel's forms keep what the user typed when something is rejected, and are emptied on success."""
+"""The panel's forms keep what the user typed when something is rejected, and are emptied on success.
+
+Also covers what the user sees when the session expires while using the panel.
+"""
 
 import importlib
 from pathlib import Path
@@ -112,6 +115,27 @@ def test_new_user_keeps_the_data_until_the_user_is_created(panel) -> None:
     assert [call["email"] for call in panel.api.calls] == ["ana@example.com"]
     assert _field(app.text_input, "Nombre completo").value == ""
     assert _field(app.text_input, "Email").value == ""
+
+
+def test_expired_session_goes_back_to_the_login_with_an_explanation(panel) -> None:
+    # The warning was drawn right before st.rerun(), which discards it: the login appeared for no reason.
+    def expired(days: int) -> dict:
+        raise importlib.import_module("api_client").ApiError(401, "Credenciales inválidas o sesión expirada")
+
+    panel.api.stats = expired
+    app = AppTest.from_file(str(DASHBOARD / "app.py"))
+    app.session_state["token"] = "expired"
+    app.session_state["user"] = {"full_name": "Ada Admin", "email": "ada@example.com", "role": "admin"}
+
+    app.run()
+
+    assert not app.exception
+    assert "token" not in app.session_state
+    assert [field.label for field in app.text_input] == ["Email", "Contraseña"]
+    assert [warning.value for warning in app.warning] == ["Tu sesión expiró. Volvé a iniciar sesión."]
+
+    app.run()
+    assert not app.warning  # only once: it is no longer news on the next interaction
 
 
 def test_comment_keeps_the_text_until_it_is_sent(panel) -> None:

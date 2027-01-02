@@ -36,6 +36,8 @@ def login_page() -> None:
         st.space("large")
         st.title(":material/support_agent: HelpDesk Pro", anchor=False)
         st.caption("Sistema de gestión de tickets de soporte IT")
+        if st.session_state.pop("session_expired", False):
+            st.warning("Tu sesión expiró. Volvé a iniciar sesión.", icon=":material/lock_clock:")
 
         with st.form("login"):
             email = st.text_input("Email", placeholder="usuario@empresa.com")

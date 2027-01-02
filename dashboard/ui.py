@@ -158,6 +158,7 @@ def handle_api_error(error: ApiError) -> None:
     """Show an API error; if the session expired, log the user out."""
     if error.status_code == 401:
         st.session_state.clear()
-        st.warning("Tu sesión expiró. Volvé a iniciar sesión.", icon=":material/lock_clock:")
+        # st.rerun() discards what was drawn in this run: the login page shows the explanation.
+        st.session_state["session_expired"] = True
         st.rerun()
     st.error(error.message, icon=":material/error:")
